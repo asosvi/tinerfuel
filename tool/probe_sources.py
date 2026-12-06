@@ -26,7 +26,7 @@ RAW = ROOT / "data" / "raw"
 REPORT = ROOT / "data" / "probe_report.json"
 
 MITECO_URL = (
-    "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/"
+    "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/"
     "PreciosCarburantes/EstacionesTerrestres/"
 )
 DGT_URL = (

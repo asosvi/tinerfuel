@@ -1,8 +1,9 @@
 """Importa los precios de las gasolineras del MITECO (~12 MB, cada 30 min).
 
 Lo mismo que la Edge Function import-fuel (parse.ts), pero desde GitHub Actions:
-el servidor del MITECO solo acepta el cifrado TLS 1.2 AES256-GCM-SHA384 (sin
-ECDHE), que las Edge Functions (rustls) no admiten (ver CLAUDE.md).
+el servidor antiguo del MITECO solo acepta el cifrado TLS 1.2 AES256-GCM-SHA384
+(sin ECDHE), que las Edge Functions (rustls) no admiten. Desde el 2026-12-02 el
+antiguo da 503 y la API está en energia.serviciosmin.gob.es (ver CLAUDE.md).
 
 Uso:
     python -I importer/miteco.py --dry-run     # descarga y guarda las filas en data/raw/miteco_rows.json
@@ -19,7 +20,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RAW, clean, download, es_float, in_spain, log, run_import  # noqa: E402
 
-MITECO_URL = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/"
+# Dirección actual (desde diciembre de 2026) y la antigua, por si vuelve a ser la buena.
+MITECO_PATH = "/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/"
+MITECO_URLS = (
+    "https://energia.serviciosmin.gob.es" + MITECO_PATH,
+    "https://sedeaplicaciones.minetur.gob.es" + MITECO_PATH,
+)
 
 # Campo del MITECO -> clave normalizada (las mismas que FUELS en parse.ts y fuelKeys en la app).
 FUELS = {
@@ -43,10 +49,24 @@ FUELS = {
 
 def miteco_tls():
     """Contexto TLS normal (verifica el certificado) que además admite el único
-    cifrado que acepta el MITECO; Python 3.10+ ya no lo ofrece por defecto."""
+    cifrado que acepta el servidor antiguo del MITECO; Python 3.10+ ya no lo
+    ofrece por defecto."""
     ctx = ssl.create_default_context()
     ctx.set_ciphers("DEFAULT:AES256-GCM-SHA384")
     return ctx
+
+
+def download_miteco(path):
+    """Prueba cada dirección una sola vez, en orden (sin reintentos en bucle)."""
+    last = None
+    for url in MITECO_URLS:
+        try:
+            download(url, path, timeout=120, context=miteco_tls())
+            return
+        except (OSError, ValueError) as e:  # URLError/HTTPError son OSError
+            log(f"  fallo en {url}: {e}")
+            last = e
+    raise last
 
 
 def parse_station(s):
@@ -105,7 +125,7 @@ def main():
     log("== Importar gasolineras (MITECO) ==")
     path = RAW / "miteco.json"
     if not args.offline:
-        download(MITECO_URL, path, timeout=120, context=miteco_tls())
+        download_miteco(path)
     rows, skipped = parse_file(path)
     log(f"  {len(rows)} gasolineras válidas, {skipped} descartadas")
     run_import("miteco", rows, "import_fuel_batch", 1000, args.dry_run, min_rows=5000,

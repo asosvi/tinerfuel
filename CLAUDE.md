@@ -45,8 +45,8 @@ Aplicación para **web, Android e iOS** que muestra en un mapa y en una lista, p
 
 ### Gasolineras: API del MITECO (pública, sin clave)
 - Toda España en una sola llamada (~12.000 gasolineras):
-  `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/`
-  (por provincia: `.../EstacionesTerrestres/FiltroProvincia/<código>`, útil para pruebas).
+  `https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/`
+  (por provincia: `.../EstacionesTerrestres/FiltroProvincia/<código>`, útil para pruebas). **Desde el 2026-12-02** la dirección antigua `sedeaplicaciones.minetur.gob.es` da 503; `importer/miteco.py` prueba primero la nueva y después la antigua (ver "Fallos").
 - Devuelve JSON con dirección, municipio, provincia, coordenadas, horario y precios. **Ojo:** los números vienen con **coma decimal** (`"1,459"`) y las coordenadas también: convertir al importar. Campos vacíos = ese combustible no se vende.
 - Canarias (IGIC), Ceuta y Melilla tienen otra fiscalidad y precios muy distintos a la península: comparar y hacer medias **por zona**, no a nivel nacional.
 - Se actualiza varias veces al día: descargar cada **30 min** basta. Guardar también el **histórico de precios** (permite gráficas de evolución en el futuro).
@@ -228,6 +228,9 @@ app/                            Flutter (web, Android, iOS). Comandos dentro de 
 - **2026-10-27: stack:** Flutter + Supabase + Vercel, el mismo que Deepslate (propuesto por Claude: un solo código para las 3 plataformas, ya instalado y probado en este PC). Pendiente de confirmar por el usuario.
 
 ## Fallos conocidos y lecciones
+
+### 2026-12-06: importación del MITECO fallando en GitHub Actions
+- **`import_fuel.yml` falló en todas las ejecuciones desde el 2026-12-02** (aviso por correo de GitHub) con `HTTP Error 503: Service Unavailable`. **Causa:** el MITECO trasladó la API a `energia.serviciosmin.gob.es` (la misma ruta `/ServiciosRESTCarburantes/...` y el mismo JSON) y la dirección antigua `sedeaplicaciones.minetur.gob.es` da 503 a todo el mundo, también desde el PC. No hubo aviso oficial; se supo por proyectos de otros en GitHub. El servidor nuevo usa TLS normal (ECDHE), así que ya no hace falta el cifrado especial (se mantiene por si se vuelve a usar el antiguo). **Solución:** `importer/miteco.py` prueba la dirección nueva y, si falla, una sola vez la antigua. También se cambiaron `tool/probe_sources.py` y la Edge Function `import-fuel` (sin publicar; quizá ahora funcionaría con rustls, sin probar). Resuelto. Lección: si una fuente da 503 varios días seguidos, buscar si ha cambiado de dirección.
 
 ### 2026-10-30: puesta en marcha de Supabase (Windows)
 - **`npx` en la terminal de VS Code da "running scripts is disabled"** (política de ejecución de PowerShell). Solución: usar `npx.cmd` (sin cambiar la política). Scripts `.ps1`: `powershell -ExecutionPolicy Bypass -File ...`.
